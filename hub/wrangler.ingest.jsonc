@@ -57,5 +57,44 @@
   ],
   "triggers": {
     "crons": ["15 2 * * *"]
+  },
+  "env": {
+    "production": {
+      "name": "polishd-hub-ingest-prod",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "polishd-hub-prod",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "BUCKET",
+          "bucket_name": "polishd-hub-prod"
+        }
+      ],
+      "ratelimits": [
+        {
+          "name": "KEY_LIMITER",
+          "namespace_id": "2001",
+          "simple": { "limit": 240, "period": 60 }
+        },
+        {
+          "name": "IP_LIMITER",
+          "namespace_id": "2002",
+          "simple": { "limit": 600, "period": 60 }
+        },
+        {
+          "name": "AUTH_FAIL_LIMITER",
+          "namespace_id": "2003",
+          "simple": { "limit": 30, "period": 60 }
+        }
+      ],
+      "triggers": {
+        "crons": ["15 2 * * *"]
+      }
+    }
   }
 }

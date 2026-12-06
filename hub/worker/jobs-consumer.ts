@@ -1,10 +1,11 @@
 import { buildRedactedAiPrompt, type AiEnv, type AiReviewQueueMessage } from "../shared/ai";
+import { sendAlert, type AlertEnv } from "../shared/alerting";
 import { createAppsRepo } from "../shared/repositories/apps";
 import type { SnapshotEnv, SnapshotQueueMessage } from "../shared/snapshots";
 
 export type HubJobMessage = SnapshotQueueMessage | AiReviewQueueMessage;
 
-export interface JobsConsumerEnv extends SnapshotEnv, AiEnv {}
+export interface JobsConsumerEnv extends SnapshotEnv, AiEnv, AlertEnv {}
 
 function base64ToBytes(b64: string): Uint8Array {
   const bin = atob(b64);
@@ -280,7 +281,18 @@ export async function handleJobsQueueBatch(
     try {
       await processHubJobMessage(message.body, env, fetchImpl);
       message.ack();
-    } catch {
+    } catch (err) {
+      await sendAlert(
+        env,
+        {
+          severity: "critical",
+          kind: "jobs_queue_error",
+          appId: message.body?.appId,
+          message: err instanceof Error ? err.message : "Job execution failed",
+          meta: { jobKind: message.body?.kind, runId: message.body?.runId },
+        },
+        fetchImpl,
+      ).catch(() => {});
       message.retry();
     }
   }
