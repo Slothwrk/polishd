@@ -17,6 +17,22 @@ type IngestContext = Context<{ Bindings: IngestRuntimeEnv }>;
 
 const BEARER_RE = /^Bearer\s+(plh_[0-9a-f]{64})$/;
 
+let ephemeralPepper: string | null = null;
+function resolveIpPepper(envPepper: string | undefined): string {
+  const configured = envPepper?.trim();
+  if (configured) return configured;
+  if (!ephemeralPepper) {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    let hex = "";
+    for (let i = 0; i < bytes.length; i++) {
+      hex += bytes[i]!.toString(16).padStart(2, "0");
+    }
+    ephemeralPepper = hex;
+  }
+  return ephemeralPepper;
+}
+
 async function recordSecurityEvent(
   db: D1Database,
   kind: string,
@@ -45,7 +61,7 @@ type AuthResult =
 
 async function authenticateIngestRequest(c: IngestContext, now: number): Promise<AuthResult> {
   const env = c.env;
-  const ipHash = await hashIp(extractClientIp(c.req.raw), env.IP_HASH_PEPPER ?? "dev-pepper");
+  const ipHash = await hashIp(extractClientIp(c.req.raw), resolveIpPepper(env.IP_HASH_PEPPER));
 
   const ipAllowed = await checkRateLimit(env.IP_LIMITER, `ip:${ipHash}`);
   if (!ipAllowed) {
