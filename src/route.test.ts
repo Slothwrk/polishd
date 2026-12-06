@@ -155,3 +155,79 @@ test("a route switched off hands out no cookie", async () => {
   assert.equal((await res.json()).stored, 0);
   assert.equal(mintedCookie(res), null);
 });
+
+test("hub mode forwards batches via hubFetcher, probes /v1/probe, enforces 256 KiB cap, and never writes local SQLite", async () => {
+  const calls: Array<{ url: string; body: string }> = [];
+  const hubEnv = {
+    POLISHD_MODE: "hub",
+    POLISHD_HUB_URL: "https://ingest.hub.test",
+    POLISHD_HUB_INGEST_KEY: "plh_" + "e".repeat(64),
+  };
+  const hubPost = createPolishdRoute({
+    env: hubEnv,
+    hubFetcher: async (input, init) => {
+      calls.push({ url: String(input), body: String(init?.body ?? "") });
+      if (String(input).endsWith("/v1/probe")) {
+        return new Response(JSON.stringify({ ok: true, status: "probe" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, status: "accepted", stored: 1 }), {
+        status: 202,
+      });
+    },
+  });
+
+  // 1. Normal batch forwards to /v1/ingest and does NOT touch local SQLite.
+  const res = await hubPost(
+    new NextRequest("http://localhost/api/polishd", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...BROWSER },
+      body: JSON.stringify(batch("/hub-only-path")),
+    }),
+  );
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { ok: true, stored: 1 });
+  assert.ok(mintedCookie(res));
+  assert.equal(calls[0]?.url, "https://ingest.hub.test/v1/ingest");
+  assert.deepEqual(await sessionsFor("/hub-only-path"), []);
+
+  // 2. Doctor probe forwards to /v1/probe.
+  const probeRes = await hubPost(
+    new NextRequest("http://localhost/api/polishd", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...BROWSER },
+      body: JSON.stringify({ probe: true, events: [] }),
+    }),
+  );
+  assert.equal(probeRes.status, 200);
+  assert.equal((await probeRes.json()).reason, "probe");
+  assert.equal(calls[1]?.url, "https://ingest.hub.test/v1/probe");
+
+  // 3. Body > 256 KiB is rejected with 413 at the host edge.
+  const huge = await hubPost(
+    new NextRequest("http://localhost/api/polishd", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...BROWSER },
+      body: JSON.stringify({
+        events: [{ type: "page_view", ts: Date.now(), path: "/" + "x".repeat(260 * 1024) }],
+      }),
+    }),
+  );
+  assert.equal(huge.status, 413);
+
+  // 4. Hub outage returns client-safe HTTP 200 without crashing.
+  const failingPost = createPolishdRoute({
+    env: hubEnv,
+    hubFetcher: async () => {
+      throw new Error("hub down");
+    },
+  });
+  const downRes = await failingPost(
+    new NextRequest("http://localhost/api/polishd", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...BROWSER },
+      body: JSON.stringify(batch("/hub-down")),
+    }),
+  );
+  assert.equal(downRes.status, 200);
+  assert.deepEqual(await downRes.json(), { ok: true, stored: 0, reason: "hub_unavailable" });
+});

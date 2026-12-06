@@ -122,10 +122,12 @@ test("a click still being judged when the page goes away leaves as a click", asy
   windowTarget.dispatchEvent(new Event("pagehide"));
 
   assert.equal(beacons.length, 1, "the pagehide flush went out as a beacon");
-  const { events, build } = JSON.parse(await beacons[0].text()) as {
+  const { events, build, batch_id } = JSON.parse(await beacons[0].text()) as {
     events: Array<{ type: string; selector?: string; ts: number }>;
     build?: string;
+    batch_id?: string;
   };
+  assert.match(batch_id ?? "", /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
   assert.equal(build, BUILD, "the batch names the build it was captured on");
   const clicks = events.filter((e) => /click/.test(e.type)).map((e) => `${e.type} ${e.selector}`);
   assert.deepEqual(clicks, ["dead_click div.hero", "click div.card"]);

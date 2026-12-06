@@ -91,6 +91,11 @@ export interface PolishdIngestBody {
    * still share one session. Ignored whenever a cookie is present.
    */
   sid?: string;
+  /**
+   * Client-generated UUID identifying this flush batch for idempotent hub
+   * deduplication across retries.
+   */
+  batch_id?: string;
 }
 
 /** A stored event row, as it comes back from the database. */
