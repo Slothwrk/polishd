@@ -8,12 +8,13 @@ export interface TenantFilter {
 export type SessionsMode = "exact" | "daily_sum";
 
 const DAY_MS = 86_400_000;
+const ROLLUP_BOUNDARY_GRACE_MS = 60_000;
 
 export function shouldUseRollups(filter: TenantFilter, now: number = Date.now()): boolean {
   if (filter.build) return false;
   if (filter.since == null) return false;
   const retentionMs = (filter.retentionDays ?? 30) * DAY_MS;
-  return now - filter.since > retentionMs;
+  return now - filter.since > retentionMs + ROLLUP_BOUNDARY_GRACE_MS;
 }
 
 export function sinceDayString(sinceMs: number): string {
