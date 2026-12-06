@@ -94,13 +94,9 @@ export function initPolishd(options: InitOptions = {}): void {
       });
   };
 
-  let pendingBatchId: string | null = null;
+  let retryBatch: { batchId: string; events: PolishdEvent[] } | null = null;
 
-  const flush = (useBeacon = false) => {
-    if (queue.length === 0) return;
-    const batch = queue.splice(0, queue.length);
-    const batchId = pendingBatchId ?? proposeSessionId();
-    pendingBatchId = null;
+  const sendBatch = (batchId: string, batch: PolishdEvent[], useBeacon: boolean) => {
     const payload: PolishdIngestBody = {
       events: batch,
       page: currentPath,
@@ -114,8 +110,7 @@ export function initPolishd(options: InitOptions = {}): void {
     if (useBeacon && navigator.sendBeacon) {
       const ok = navigator.sendBeacon(cfg.apiRoute, new Blob([body], { type: "application/json" }));
       if (!ok) {
-        pendingBatchId = batchId;
-        queue.unshift(...batch); // re-queue on beacon rejection
+        retryBatch = retryBatch ?? { batchId, events: batch };
       }
       return;
     }
@@ -127,10 +122,21 @@ export function initPolishd(options: InitOptions = {}): void {
     })
       .then(diagnose)
       .catch(() => {
-        // Network hiccup: preserve batch_id so the next flush retries idempotently.
-        pendingBatchId = batchId;
-        queue.unshift(...batch);
+        // Network hiccup: preserve the exact failed batch + batch_id separately
+        // from newly queued events so Hub deduplication never drops new events.
+        retryBatch = retryBatch ?? { batchId, events: batch };
       });
+  };
+
+  const flush = (useBeacon = false) => {
+    if (retryBatch) {
+      const pending = retryBatch;
+      retryBatch = null;
+      sendBatch(pending.batchId, pending.events, useBeacon);
+    }
+    if (queue.length === 0) return;
+    const batch = queue.splice(0, queue.length);
+    sendBatch(proposeSessionId(), batch, useBeacon);
   };
 
   // ---- click + rage + dead -------------------------------------------------
