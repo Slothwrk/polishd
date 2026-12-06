@@ -38,6 +38,30 @@ describe("resolveHubForwardConfig", () => {
     assert.equal(resolveHubForwardConfig({ POLISHD_HUB_URL: "https://ingest.example" }), null);
     assert.equal(resolveHubForwardConfig({ POLISHD_HUB_INGEST_KEY: "plh_" + "a".repeat(64) }), null);
   });
+
+  test("rejects plaintext http URLs except loopback for local development", () => {
+    const key = "plh_" + "a".repeat(64);
+    assert.equal(
+      resolveHubForwardConfig({ POLISHD_HUB_URL: "http://ingest.polishd.example", POLISHD_HUB_INGEST_KEY: key }),
+      null,
+    );
+    assert.equal(
+      resolveHubForwardConfig({ POLISHD_HUB_URL: "ftp://ingest.polishd.example", POLISHD_HUB_INGEST_KEY: key }),
+      null,
+    );
+    assert.equal(
+      resolveHubForwardConfig({ POLISHD_HUB_URL: "not-a-url", POLISHD_HUB_INGEST_KEY: key }),
+      null,
+    );
+    assert.equal(
+      resolveHubForwardConfig({ POLISHD_HUB_URL: "http://localhost:8787/", POLISHD_HUB_INGEST_KEY: key })?.url,
+      "http://localhost:8787",
+    );
+    assert.equal(
+      resolveHubForwardConfig({ POLISHD_HUB_URL: "http://127.0.0.1:8787", POLISHD_HUB_INGEST_KEY: key })?.url,
+      "http://127.0.0.1:8787",
+    );
+  });
 });
 
 describe("forwardBatchToHub", () => {

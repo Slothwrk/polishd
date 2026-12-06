@@ -22,6 +22,25 @@ export interface HubForwardConfig {
   dashboardUrl?: string;
 }
 
+function isAllowedHubUrl(rawUrl: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol === "https:") {
+    return rawUrl.replace(/\/+$/, "");
+  }
+  if (
+    parsed.protocol === "http:" &&
+    (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]")
+  ) {
+    return rawUrl.replace(/\/+$/, "");
+  }
+  return null;
+}
+
 export function resolveHubForwardConfig(
   envLike: Record<string, string | undefined> = process.env,
 ): HubForwardConfig | null {
@@ -35,7 +54,8 @@ export function resolveHubForwardConfig(
   const key = envLike.POLISHD_HUB_INGEST_KEY?.trim();
   if (!rawUrl || !key) return null;
 
-  const url = rawUrl.replace(/\/+$/, "");
+  const url = isAllowedHubUrl(rawUrl);
+  if (!url) return null;
   const parsedTimeout = Number(envLike.POLISHD_HUB_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(parsedTimeout)
     ? Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.round(parsedTimeout)))
