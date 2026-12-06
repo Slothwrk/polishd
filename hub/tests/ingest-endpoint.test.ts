@@ -182,6 +182,19 @@ describe("POST /v1/ingest and POST /v1/probe", () => {
     expect(res.status).toBe(202);
     expect(await res.json()).toEqual({ ok: true, status: "sampled_out", stored: 0 });
 
+    // Retrying the sampled-out batch returns 200 duplicate.
+    const dupRes = await SELF.fetch("https://ingest.test/v1/ingest", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${plaintext}`,
+        "content-type": "application/json",
+        "x-polishd-protocol": "1",
+      },
+      body: JSON.stringify(batch),
+    });
+    expect(dupRes.status).toBe(200);
+    expect(await dupRes.json()).toEqual({ ok: true, status: "duplicate", stored: 0 });
+
     const count = await env.DB.prepare(`SELECT COUNT(*) as c FROM events WHERE app_id = ?`)
       .bind(app.id)
       .first<{ c: number }>();

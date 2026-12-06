@@ -178,13 +178,16 @@ export function registerIngestRoutes(app: Hono<{ Bindings: IngestRuntimeEnv }>):
       auth.app.captureSampleRate,
     );
     if (!sampled) {
-      await eventsRepo.recordSampledOutBatch({
+      const sampledRes = await eventsRepo.recordSampledOutBatch({
         appId: auth.app.id,
         batchId: batch.batch_id,
         sessionId: batch.session_id,
         build: batch.build ?? null,
         receivedAt: now,
       });
+      if (sampledRes === "duplicate") {
+        return c.json({ ok: true, status: "duplicate", stored: 0 }, 200);
+      }
       return c.json({ ok: true, status: "sampled_out", stored: 0 }, 202);
     }
 
