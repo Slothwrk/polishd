@@ -131,4 +131,26 @@ export const hubApi = {
     ),
   getHealth: (appId: string) =>
     apiRequest<{ ok: true; health: CaptureHealth }>(`/api/apps/${appId}/analytics/health`),
+  createExport: (appId: string) =>
+    apiRequest<{ ok: true; exportId: string }>(`/api/apps/${encodeURIComponent(appId)}/exports`, {
+      method: "POST",
+    }),
+  deleteApp: (appId: string, confirmSlug: string) =>
+    apiRequest<{ ok: true }>(`/api/apps/${encodeURIComponent(appId)}/delete`, {
+      method: "POST",
+      body: JSON.stringify({ confirmSlug }),
+    }),
+  requestSnapshots: (
+    appId: string,
+    input: { origin: string; routes: string[]; devices?: string[]; themes?: string[] },
+  ) =>
+    apiRequest<{ ok: true; runId: string }>(`/api/apps/${encodeURIComponent(appId)}/snapshots`, {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  runAiReview: (appId: string, scope: "7d" | "30d") =>
+    apiRequest<{ ok: true; runId: string }>(`/api/apps/${encodeURIComponent(appId)}/ai`, {
+      method: "POST",
+      body: JSON.stringify({ scope }),
+    }),
 };
