@@ -126,30 +126,33 @@ export function registerAdminKeyRoutes(app: Hono<DashboardAppEnv>): void {
     const now = Date.now();
     const actor = c.get("actor");
 
-    const revokeRes = await c.env.DB.prepare(
-      `UPDATE ingest_keys SET rotated_at = ?, revoked_at = ? WHERE id = ? AND app_id = ? AND revoked_at IS NULL`,
-    )
-      .bind(now, now, keyId, appId)
-      .run();
-    if ((revokeRes.meta?.changes ?? 0) === 0) {
+    // Atomic single-transaction swap: inserts the replacement only if the old key is still active,
+    // then revokes the old key. If the batch fails, neither statement commits.
+    const [, revokeRes] = await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT INTO ingest_keys (id, app_id, prefix, secret_hash, created_at)
+         SELECT ?, ?, ?, ?, ?
+         WHERE EXISTS (
+           SELECT 1 FROM ingest_keys WHERE id = ? AND app_id = ? AND revoked_at IS NULL
+         )`,
+      ).bind(newId, appId, gen.prefix, gen.sha256Hex, now, keyId, appId),
+      c.env.DB.prepare(
+        `UPDATE ingest_keys SET rotated_at = ?, revoked_at = ? WHERE id = ? AND app_id = ? AND revoked_at IS NULL`,
+      ).bind(now, now, keyId, appId),
+    ]);
+    if ((revokeRes?.meta?.changes ?? 0) === 0) {
       return c.json({ ok: false, reason: "already_rotated_or_revoked" }, 409);
     }
 
-    await c.env.DB.batch([
-      c.env.DB.prepare(
-        `INSERT INTO ingest_keys (id, app_id, prefix, secret_hash, created_at)
-         VALUES (?, ?, ?, ?, ?)`,
-      ).bind(newId, appId, gen.prefix, gen.sha256Hex, now),
-      buildAuditStatement(c.env.DB, {
-        actor: actor.email,
-        action: "key.rotate",
-        appId,
-        targetType: "ingest_key",
-        targetId: newId,
-        meta: { oldKeyId: keyId, oldPrefix: existing.prefix, newPrefix: gen.prefix },
-        createdAt: now,
-      }),
-    ]);
+    await buildAuditStatement(c.env.DB, {
+      actor: actor.email,
+      action: "key.rotate",
+      appId,
+      targetType: "ingest_key",
+      targetId: newId,
+      meta: { oldKeyId: keyId, oldPrefix: existing.prefix, newPrefix: gen.prefix },
+      createdAt: now,
+    }).run();
 
     return c.json(
       {
