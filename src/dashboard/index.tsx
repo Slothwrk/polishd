@@ -124,6 +124,7 @@ import {
   relTime,
   textLink,
 } from "./ui";
+import { resolveHubForwardConfig } from "../server/hub-forward";
 import { storeStatus } from "../server/store";
 import { describeStoreFailure, type StoreFailure } from "../shared/store-failure";
 
@@ -1731,6 +1732,32 @@ export function createPolishdPage(opts: CreatePolishdPageOptions = {}) {
         }
         return wrap(theme, <Unauthorized />);
       }
+    }
+
+    // In hub mode, analytics are stored centrally in Polishd Hub rather than
+    // a local database — render a minimal link panel without touching the store.
+    const hubCfg = resolveHubForwardConfig();
+    if (hubCfg) {
+      return wrap(
+        theme,
+        <section className={card + " mx-auto my-12 max-w-lg p-6"}>
+          <BrandWordmark />
+          <h1 className="mt-4 text-lg font-medium">Analytics moved to Polishd Hub</h1>
+          <p className="mt-2 text-sm opacity-80">
+            This app forwards telemetry to your central Polishd Hub instance.
+          </p>
+          {hubCfg.dashboardUrl ? (
+            <a
+              href={hubCfg.dashboardUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={primaryBtn + " mt-4 inline-flex items-center"}
+            >
+              Open Polishd Hub
+            </a>
+          ) : null}
+        </section>,
+      );
     }
 
     // Past the access check, so the setup screen and its error detail only

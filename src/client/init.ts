@@ -94,29 +94,67 @@ export function initPolishd(options: InitOptions = {}): void {
       });
   };
 
-  const flush = (useBeacon = false) => {
-    if (queue.length === 0) return;
-    const batch = queue.splice(0, queue.length);
-    const payload: PolishdIngestBody = { events: batch, page: currentPath, sid };
+  let retryBatch: { batchId: string; events: PolishdEvent[] } | null = null;
+  let retryInFlight = false;
+
+  const sendBatch = (
+    batchId: string,
+    batch: PolishdEvent[],
+    useBeacon: boolean,
+    isRetry: boolean,
+  ) => {
+    const payload: PolishdIngestBody = {
+      events: batch,
+      page: currentPath,
+      sid,
+      batch_id: batchId,
+    };
     if (build) payload.build = build;
     const body = JSON.stringify(payload);
-    // sendBeacon survives unload; fetch is used for periodic flushes.
+    // sendBeacon survives unload and does not expose responses, so only
+    // synchronous sendBeacon rejection or fetch network rejection retries.
     if (useBeacon && navigator.sendBeacon) {
       const ok = navigator.sendBeacon(cfg.apiRoute, new Blob([body], { type: "application/json" }));
-      if (!ok) queue.unshift(...batch); // re-queue on beacon rejection
-      return;
+      if (!ok) {
+        retryBatch = { batchId, events: batch };
+      }
+      return ok;
     }
+    if (isRetry) retryInFlight = true;
     fetch(cfg.apiRoute, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
       keepalive: true,
     })
-      .then(diagnose)
+      .then((res) => {
+        diagnose(res);
+        if (isRetry) {
+          retryInFlight = false;
+          if (queue.length > 0) flush(false);
+        }
+      })
       .catch(() => {
-        // Network hiccup: put events back so the next flush retries them.
-        queue.unshift(...batch);
+        // Network hiccup: hold the failed batch under its original batch_id
+        // and pause draining new queue items until this retry succeeds (preserving
+        // both deduplication and opening-batch session cookie minting).
+        retryInFlight = false;
+        retryBatch = { batchId, events: batch };
       });
+    return true;
+  };
+
+  const flush = (useBeacon = false) => {
+    if (retryInFlight && !useBeacon) return;
+    if (retryBatch) {
+      const pending = retryBatch;
+      retryBatch = null;
+      const sent = sendBatch(pending.batchId, pending.events, useBeacon, true);
+      if (!useBeacon || !sent) return;
+    }
+    if (queue.length === 0) return;
+    const batch = queue.splice(0, queue.length);
+    sendBatch(proposeSessionId(), batch, useBeacon, false);
   };
 
   // ---- click + rage + dead -------------------------------------------------

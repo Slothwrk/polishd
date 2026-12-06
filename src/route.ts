@@ -12,9 +12,21 @@
  */
 import { NextResponse, type NextRequest } from "next/server";
 
-import { defaultPolishdConfig, resolveSessionCookie, type PolishdConfig } from "./config";
+import {
+  defaultPolishdConfig,
+  isDashboardPath,
+  resolveDashboardRoute,
+  resolveSessionCookie,
+  type PolishdConfig,
+} from "./config";
 import { readJsonBody } from "./server/body";
-import { ingest, sessionIdFromCookie } from "./server/ingest";
+import {
+  HUB_FORWARD_MAX_BODY_BYTES,
+  forwardBatchToHub,
+  forwardProbeToHub,
+  resolveHubForwardConfig,
+} from "./server/hub-forward";
+import { ingest, isDoctorProbe, sessionIdFromCookie } from "./server/ingest";
 import { mintSessionId, setSessionCookie } from "./session";
 
 // node:sqlite / pg need the Node runtime — never the Edge runtime.
@@ -22,7 +34,14 @@ export const runtime = "nodejs";
 // This route mutates per-request; it must never be statically cached.
 export const dynamic = "force-dynamic";
 
-export function createPolishdRoute(config: Partial<PolishdConfig> = {}) {
+export interface CreatePolishdRouteOptions extends Partial<PolishdConfig> {
+  /** Optional custom fetch implementation (e.g. Cloudflare Workers Service Binding). */
+  hubFetcher?: typeof fetch;
+  /** Optional env map override for tests. */
+  env?: Record<string, string | undefined>;
+}
+
+export function createPolishdRoute(config: CreatePolishdRouteOptions = {}) {
   // The cookie name is resolved the way the proxy resolves it, so a
   // `POLISHD_SESSION_COOKIE` set once reaches both sides rather than half of
   // them — and it is folded into `cfg` so everything downstream, ingest
@@ -34,7 +53,8 @@ export function createPolishdRoute(config: Partial<PolishdConfig> = {}) {
   };
 
   return async function POST(req: NextRequest) {
-    const read = await readJsonBody(req);
+    const hubCfg = resolveHubForwardConfig(config.env ?? process.env);
+    const read = await readJsonBody(req, hubCfg ? HUB_FORWARD_MAX_BODY_BYTES : undefined);
     if (!read.ok) {
       return NextResponse.json(
         { ok: false, reason: read.reason },
@@ -56,6 +76,63 @@ export function createPolishdRoute(config: Partial<PolishdConfig> = {}) {
       (cfg.enabled && mayMintSession(req, read.body)
         ? mintSessionId((read.body as { sid?: unknown } | null)?.sid)
         : undefined);
+
+    if (hubCfg) {
+      if (!cfg.enabled) {
+        return NextResponse.json({ ok: true, stored: 0, reason: "disabled" }, { status: 200 });
+      }
+      const b = read.body as { events?: unknown; probe?: unknown } | null;
+      if (isDoctorProbe(b)) {
+        const probeRes = await forwardProbeToHub(hubCfg, config.hubFetcher);
+        const res = NextResponse.json(
+          { ok: true, stored: 0, reason: probeRes.ok ? "probe" : "probe_unwritable" },
+          { status: 200 },
+        );
+        if (!existing && sessionId) setSessionCookie(res, cfg.sessionCookie, sessionId);
+        return res;
+      }
+      if (!sessionId) {
+        return NextResponse.json({ ok: true, stored: 0, reason: "no_session" }, { status: 200 });
+      }
+      if (!Array.isArray(b?.events)) {
+        return NextResponse.json({ ok: false, stored: 0, reason: "no_events" }, { status: 400 });
+      }
+      const dashboardRoute = resolveDashboardRoute(
+        config.dashboardRoute ?? config.env?.POLISHD_DASHBOARD_ROUTE,
+      );
+      const filteredEvents = b.events.filter(
+        (e) =>
+          !isDashboardPath(
+            typeof (e as { path?: unknown } | null)?.path === "string"
+              ? ((e as { path: string }).path)
+              : "/",
+            dashboardRoute,
+          ),
+      );
+      if (filteredEvents.length === 0) {
+        const res = NextResponse.json({ ok: true, stored: 0 }, { status: 200 });
+        if (!existing && sessionId) setSessionCookie(res, cfg.sessionCookie, sessionId);
+        return res;
+      }
+      const fwd = await forwardBatchToHub(
+        { ...(read.body as Record<string, unknown>), events: filteredEvents },
+        sessionId,
+        hubCfg,
+        config.hubFetcher,
+      );
+      if (!fwd.ok) {
+        console.warn(`[polishd] hub forward failed (status=${fwd.status})`);
+      }
+      const res = NextResponse.json(
+        fwd.ok
+          ? { ok: true, stored: fwd.stored ?? 0, ...(fwd.duplicate ? { duplicate: true } : {}) }
+          : { ok: true, stored: 0, reason: "hub_unavailable" },
+        { status: 200 },
+      );
+      if (!existing && sessionId) setSessionCookie(res, cfg.sessionCookie, sessionId);
+      return res;
+    }
+
     const result = await ingest(read.body, sessionId, cfg);
 
     // Always succeed for valid requests so the beacon never retries on the
