@@ -4,6 +4,7 @@ import { requireMutationHeaders, requireOwner } from "../shared/api-security";
 import type { DashboardAppEnv, DashboardRuntimeEnv } from "./dashboard-types";
 import { registerAdminAppRoutes } from "./routes/admin-apps";
 import { registerAdminKeyRoutes } from "./routes/admin-keys";
+import { registerAnalyticsRoutes } from "./routes/analytics";
 
 export function createDashboardApp(authOpts?: VerifyAccessOptions): Hono<DashboardAppEnv> {
   const app = new Hono<DashboardAppEnv>();
@@ -23,6 +24,7 @@ export function createDashboardApp(authOpts?: VerifyAccessOptions): Hono<Dashboa
 
   registerAdminAppRoutes(app);
   registerAdminKeyRoutes(app);
+  registerAnalyticsRoutes(app);
 
   return app;
 }

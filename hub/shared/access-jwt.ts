@@ -33,12 +33,12 @@ export function clearJwksCacheForTests(): void {
   jwksCache.clear();
 }
 
-function base64UrlToBytes(input: string): Uint8Array | null {
+function base64UrlToBytes(input: string): Uint8Array<ArrayBuffer> | null {
   if (!/^[A-Za-z0-9_-]+$/.test(input)) return null;
   const padded = input.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (input.length % 4)) % 4);
   try {
     const bin = atob(padded);
-    const out = new Uint8Array(bin.length);
+    const out = new Uint8Array(new ArrayBuffer(bin.length));
     for (let i = 0; i < bin.length; i++) {
       out[i] = bin.charCodeAt(i);
     }

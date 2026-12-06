@@ -7,6 +7,8 @@
   "scripts": {
     "types": "wrangler types -c wrangler.ingest.jsonc --env-interface IngestEnv worker-configuration.ingest.d.ts && wrangler types -c wrangler.dashboard.jsonc --env-interface DashboardEnv worker-configuration.dashboard.d.ts",
     "typecheck": "npm run types && tsc --noEmit",
+    "build": "vite build",
+    "dev:ui": "vite",
     "test": "vitest run",
     "test:watch": "vitest"
   },
@@ -15,12 +17,18 @@
   },
   "dependencies": {
     "hono": "^4.13.23",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.3",
     "@types/node": "^22.12.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
     "typescript": "^5.9.3",
+    "vite": "^6.4.6",
     "vitest": "^5.1.2",
     "wrangler": "^4.171.0"
   }
