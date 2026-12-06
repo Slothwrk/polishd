@@ -230,4 +230,28 @@ test("hub mode forwards batches via hubFetcher, probes /v1/probe, enforces 256 K
   );
   assert.equal(downRes.status, 200);
   assert.deepEqual(await downRes.json(), { ok: true, stored: 0, reason: "hub_unavailable" });
+
+  // 5. Respects POLISHD_DASHBOARD_ROUTE when filtering dashboard traffic.
+  const forwardedPaths: string[] = [];
+  const customDashPost = createPolishdRoute({
+    env: { ...hubEnv, POLISHD_DASHBOARD_ROUTE: "/admin/polishd" },
+    hubFetcher: async (_input, init) => {
+      const payload = JSON.parse(String(init?.body)) as { events: { path: string }[] };
+      forwardedPaths.push(...payload.events.map((e) => e.path));
+      return new Response(JSON.stringify({ ok: true, stored: payload.events.length }), { status: 202 });
+    },
+  });
+  await customDashPost(
+    new NextRequest("http://localhost/api/polishd", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...BROWSER },
+      body: JSON.stringify({
+        events: [
+          { type: "page_view", ts: Date.now(), path: "/admin/polishd" },
+          { type: "page_view", ts: Date.now(), path: "/polishd" },
+        ],
+      }),
+    }),
+  );
+  assert.deepEqual(forwardedPaths, ["/polishd"]);
 });

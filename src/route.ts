@@ -97,7 +97,9 @@ export function createPolishdRoute(config: CreatePolishdRouteOptions = {}) {
       if (!Array.isArray(b?.events)) {
         return NextResponse.json({ ok: false, stored: 0, reason: "no_events" }, { status: 400 });
       }
-      const dashboardRoute = resolveDashboardRoute(cfg.dashboardRoute);
+      const dashboardRoute = resolveDashboardRoute(
+        config.dashboardRoute ?? config.env?.POLISHD_DASHBOARD_ROUTE,
+      );
       const filteredEvents = b.events.filter(
         (e) =>
           !isDashboardPath(
