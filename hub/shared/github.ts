@@ -23,7 +23,12 @@ export class GithubIntegrationError extends Error {
 }
 
 const REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const SECRET_PATTERNS = [/plh_[0-9a-f]{16,}/i, /Bearer\s+\S+/i, /gh[pousr]_[A-Za-z0-9_]+/];
+const SECRET_PATTERNS = [
+  /plh_[0-9a-f]{16,}/i,
+  /Bearer\s+\S+/i,
+  /gh[pousr]_[A-Za-z0-9_]+/,
+  /github_pat_[A-Za-z0-9_]+/,
+];
 
 function redactSecrets(text: string): string {
   let out = text;

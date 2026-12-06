@@ -50,13 +50,14 @@ describe("opt-in GitHub issue filing", () => {
       {
         repo: "Slothwrk/polishd",
         title: "Fix dead click",
-        body: "Leaked key plh_0123456789abcdef0123456789abcdef and Bearer tok123",
+        body: "Leaked key plh_0123456789abcdef0123456789abcdef, github_pat_11ABC_secret, and Bearer tok123",
       },
       fakeFetch,
     );
 
     expect(created.issueNumber).toBe(99);
     expect(sentBody).not.toContain("plh_0123456789abcdef");
+    expect(sentBody).not.toContain("github_pat_11ABC_secret");
     expect(sentBody).not.toContain("tok123");
     expect(sentBody).toContain("[REDACTED]");
   });

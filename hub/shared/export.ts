@@ -38,14 +38,23 @@ export async function createAppExport(
     lines.push(JSON.stringify({ recordType: "daily_page_rollup", ...r }));
   }
 
-  const { results: events } = await env.DB.prepare(
-    `SELECT id, batch_id, session_id, type, ts, path, selector, component, text, value, meta, received_at, build
-     FROM events WHERE app_id = ? ORDER BY id ASC LIMIT 50000`,
-  )
-    .bind(appId)
-    .all<Record<string, unknown>>();
-  for (const e of events) {
-    lines.push(JSON.stringify({ recordType: "event", ...e }));
+  let lastId = 0;
+  let eventCount = 0;
+  const PAGE_SIZE = 5000;
+  while (true) {
+    const { results: batch } = await env.DB.prepare(
+      `SELECT id, batch_id, session_id, type, ts, path, selector, component, text, value, meta, received_at, build
+       FROM events WHERE app_id = ? AND id > ? ORDER BY id ASC LIMIT ?`,
+    )
+      .bind(appId, lastId, PAGE_SIZE)
+      .all<Record<string, unknown>>();
+    if (batch.length === 0) break;
+    for (const e of batch) {
+      lines.push(JSON.stringify({ recordType: "event", ...e }));
+    }
+    eventCount += batch.length;
+    lastId = Number(batch[batch.length - 1]!.id);
+    if (batch.length < PAGE_SIZE) break;
   }
 
   await env.BUCKET.put(objectKey, lines.join("\n") + "\n", {
@@ -63,7 +72,7 @@ export async function createAppExport(
       appId,
       targetType: "export",
       targetId: exportId,
-      meta: { eventCount: events.length, rollupCount: rollups.length },
+      meta: { eventCount, rollupCount: rollups.length },
       createdAt: now,
     }),
   ]);

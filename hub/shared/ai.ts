@@ -137,24 +137,57 @@ export async function getAiRun(
   };
 }
 
+const PATH_SECRET_PATTERNS = [
+  /plh_[0-9a-f]{16,}/gi,
+  /gh[pousr]_[A-Za-z0-9_]+/g,
+  /github_pat_[A-Za-z0-9_]+/g,
+  /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g,
+];
+
+function redactPathSegment(segment: string): string {
+  for (const re of PATH_SECRET_PATTERNS) {
+    if (re.test(segment)) {
+      re.lastIndex = 0;
+      return "[REDACTED]";
+    }
+    re.lastIndex = 0;
+  }
+  // Redact long high-entropy token-like path segments (e.g., 24+ hex/base64url chars with digits).
+  if (segment.length >= 24 && /^[A-Za-z0-9_-]+$/.test(segment) && /\d/.test(segment)) {
+    return "[REDACTED]";
+  }
+  return segment;
+}
+
+export function redactAnalyticsPath(path: string): string {
+  const clean = path.split(/[?#]/)[0] || "/";
+  return clean
+    .split("/")
+    .map((seg) => (seg ? redactPathSegment(seg) : seg))
+    .join("/") || "/";
+}
+
 /**
  * Builds a privacy-redacted analytics summary prompt (zero secrets, IPs, cookies,
- * or raw ingest keys) for the AI provider.
+ * token-like URL path segments, or raw ingest keys) for the AI provider.
  */
 export async function buildRedactedAiPrompt(
   db: D1Database,
   appId: string,
   scope: string,
 ): Promise<string> {
+  const appsRepo = createAppsRepo(db);
+  const app = await appsRepo.getById(appId);
+  const retentionDays = app?.retentionDays;
   const days = scope === "7d" ? 7 : 30;
   const since = Date.now() - days * 86_400_000;
   const [overview, pages] = await Promise.all([
-    getOverview(db, { appId, since }),
-    getPageStats(db, { appId, since }, 10),
+    getOverview(db, { appId, since, retentionDays }),
+    getPageStats(db, { appId, since, retentionDays }, 10),
   ]);
   return JSON.stringify({
     scope,
     overview,
-    topPages: pages.pages,
+    topPages: pages.pages.map((p) => ({ ...p, path: redactAnalyticsPath(p.path) })),
   });
 }

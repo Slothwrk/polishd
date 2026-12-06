@@ -2,6 +2,7 @@ import { rebuildDailyRollups } from "./rollups";
 
 export interface RetentionEnv {
   DB: D1Database;
+  BUCKET?: R2Bucket;
 }
 
 const DAY_MS = 86_400_000;
@@ -10,20 +11,42 @@ const MAX_BATCHES_PER_APP = 50;
 const ROLLUP_RETENTION_DAYS = 395;
 
 /**
- * Rebuilds daily rollups first, then deletes expired raw events and batches per
- * app in bounded 1,000-row chunks so D1 stays responsive.
+ * Rebuilds daily rollups first (including any historical days about to expire),
+ * then deletes expired raw events, batches, and expired R2 exports per app in
+ * bounded chunks so D1 stays responsive.
  */
 export async function runRetention(
   env: RetentionEnv,
   now: number = Date.now(),
 ): Promise<Record<string, number>> {
-  // Rebuild rollups for today and yesterday before pruning raw events.
-  await rebuildDailyRollups(env, new Date(now).toISOString().slice(0, 10), now);
-  await rebuildDailyRollups(env, new Date(now - DAY_MS).toISOString().slice(0, 10), now);
+  // Always refresh today and yesterday rollups.
+  const daysToRollup = new Set<string>([
+    new Date(now).toISOString().slice(0, 10),
+    new Date(now - DAY_MS).toISOString().slice(0, 10),
+  ]);
 
   const { results: apps } = await env.DB.prepare(
     `SELECT id, retention_days FROM apps`,
   ).all<{ id: string; retention_days: number }>();
+
+  // Also roll up every historical day that has raw events about to expire so
+  // historical analytics are never lost before raw-event deletion.
+  for (const app of apps) {
+    const cutoff = now - app.retention_days * DAY_MS;
+    const { results: expiringDays } = await env.DB.prepare(
+      `SELECT DISTINCT strftime('%Y-%m-%d', ts / 1000, 'unixepoch') AS day
+       FROM events WHERE app_id = ? AND received_at < ?`,
+    )
+      .bind(app.id, cutoff)
+      .all<{ day: string | null }>();
+    for (const row of expiringDays) {
+      if (row.day) daysToRollup.add(row.day);
+    }
+  }
+
+  for (const day of daysToRollup) {
+    await rebuildDailyRollups(env, day, now);
+  }
 
   const deletedByApp: Record<string, number> = {};
   const rollupCutoffDay = new Date(now - ROLLUP_RETENTION_DAYS * DAY_MS).toISOString().slice(0, 10);
@@ -71,6 +94,27 @@ export async function runRetention(
     ]);
 
     deletedByApp[app.id] = deleted;
+  }
+
+  // Prune expired exports and delete their R2 artifacts so exported telemetry
+  // never outlives its expiry or retention window.
+  const { results: expiredExports } = await env.DB.prepare(
+    `SELECT id, object_key FROM exports WHERE expires_at IS NOT NULL AND expires_at < ? LIMIT 200`,
+  )
+    .bind(now)
+    .all<{ id: string; object_key: string | null }>();
+  if (expiredExports.length > 0) {
+    if (env.BUCKET) {
+      const keys = expiredExports
+        .map((e) => e.object_key)
+        .filter((k): k is string => Boolean(k));
+      if (keys.length > 0) {
+        await env.BUCKET.delete(keys);
+      }
+    }
+    await env.DB.batch(
+      expiredExports.map((e) => env.DB.prepare(`DELETE FROM exports WHERE id = ?`).bind(e.id)),
+    );
   }
 
   return deletedByApp;
