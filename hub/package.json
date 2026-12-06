@@ -1,0 +1,25 @@
+{
+  "name": "polishd-hub",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Private Workers-native multi-app analytics and design-review hub for @slothwrk/polishd",
+  "scripts": {
+    "types": "wrangler types -c wrangler.ingest.jsonc --env-interface IngestEnv worker-configuration.ingest.d.ts && wrangler types -c wrangler.dashboard.jsonc --env-interface DashboardEnv worker-configuration.dashboard.d.ts",
+    "typecheck": "npm run types && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "hono": "^4.13.23"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.10.3",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.171.0"
+  }
+}
