@@ -8,3 +8,9 @@ npm-debug.log*
 # never commit registry credentials
 .npmrc
 .claude/
+
+# polishd hub local artifacts
+hub/node_modules/
+hub/dist/
+hub/.wrangler/
+hub/worker-configuration*.d.ts

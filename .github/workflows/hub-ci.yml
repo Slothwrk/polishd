@@ -1,0 +1,29 @@
+name: Hub CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            hub/package-lock.json
+      - name: Install root dependencies
+        run: npm ci
+      - name: Typecheck and test root package
+        run: npm run typecheck && npm test
+      - name: Install hub dependencies
+        working-directory: hub
+        run: npm ci
+      - name: Typecheck and test hub
+        working-directory: hub
+        run: npm run typecheck && npm test
