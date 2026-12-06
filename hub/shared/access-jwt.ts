@@ -23,6 +23,7 @@ export interface VerifyAccessOptions {
 interface JwksCacheEntry {
   keys: Map<string, CryptoKey>;
   fetchedAt: number;
+  lastMissRefreshAt: number;
 }
 
 const JWKS_TTL_MS = 5 * 60_000;
@@ -112,6 +113,8 @@ async function fetchJwks(
   return map;
 }
 
+const JWKS_MISS_REFRESH_COOLDOWN_MS = 60_000;
+
 async function resolvePublicKey(
   teamDomain: string,
   kid: string,
@@ -119,13 +122,21 @@ async function resolvePublicKey(
   nowMs: number,
 ): Promise<CryptoKey | null> {
   const cached = jwksCache.get(teamDomain);
-  if (cached && nowMs - cached.fetchedAt < JWKS_TTL_MS) {
+  const isMissRefresh = Boolean(cached && nowMs - cached.fetchedAt < JWKS_TTL_MS);
+  if (cached && isMissRefresh) {
     const hit = cached.keys.get(kid);
     if (hit) return hit;
+    if (cached.lastMissRefreshAt > 0 && nowMs - cached.lastMissRefreshAt < JWKS_MISS_REFRESH_COOLDOWN_MS) {
+      return null;
+    }
   }
   try {
     const fresh = await fetchJwks(teamDomain, fetcher);
-    jwksCache.set(teamDomain, { keys: fresh, fetchedAt: nowMs });
+    jwksCache.set(teamDomain, {
+      keys: fresh,
+      fetchedAt: nowMs,
+      lastMissRefreshAt: isMissRefresh ? nowMs : 0,
+    });
     return fresh.get(kid) ?? null;
   } catch {
     return null;

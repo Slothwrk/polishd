@@ -126,10 +126,16 @@ export function registerAdminKeyRoutes(app: Hono<DashboardAppEnv>): void {
     const now = Date.now();
     const actor = c.get("actor");
 
+    const revokeRes = await c.env.DB.prepare(
+      `UPDATE ingest_keys SET rotated_at = ?, revoked_at = ? WHERE id = ? AND app_id = ? AND revoked_at IS NULL`,
+    )
+      .bind(now, now, keyId, appId)
+      .run();
+    if ((revokeRes.meta?.changes ?? 0) === 0) {
+      return c.json({ ok: false, reason: "already_rotated_or_revoked" }, 409);
+    }
+
     await c.env.DB.batch([
-      c.env.DB.prepare(
-        `UPDATE ingest_keys SET rotated_at = ?, revoked_at = ? WHERE id = ? AND app_id = ? AND revoked_at IS NULL`,
-      ).bind(now, now, keyId, appId),
       c.env.DB.prepare(
         `INSERT INTO ingest_keys (id, app_id, prefix, secret_hash, created_at)
          VALUES (?, ?, ?, ?, ?)`,

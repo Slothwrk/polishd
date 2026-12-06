@@ -11,11 +11,11 @@ export function createDashboardApp(authOpts?: VerifyAccessOptions): Hono<Dashboa
   app.get("/health", (c) => c.json({ ok: true, service: "polishd-hub-dashboard" }));
 
   app.use("/api/*", async (c, next) => {
-    const csrfErr = requireMutationHeaders(c.req.raw);
-    if (csrfErr) return csrfErr;
-
     const auth = await requireOwner(c.req.raw, c.env, authOpts);
     if (auth instanceof Response) return auth;
+
+    const csrfErr = requireMutationHeaders(c.req.raw);
+    if (csrfErr) return csrfErr;
 
     c.set("actor", auth);
     await next();

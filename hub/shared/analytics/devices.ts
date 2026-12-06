@@ -14,7 +14,7 @@ export async function getDeviceBreakdown(
     .prepare(
       `SELECT session_id, meta
        FROM events
-       WHERE ${clause} AND type = 'page_view' AND meta IS NOT NULL`,
+       WHERE ${clause} AND type IN ('viewport', 'page_view') AND meta IS NOT NULL`,
     )
     .bind(...params)
     .all<{ session_id: string; meta: string }>();
@@ -29,8 +29,13 @@ export async function getDeviceBreakdown(
   for (const row of results) {
     let bucket: DeviceBucket["device"] = "unknown";
     try {
-      const parsed = JSON.parse(row.meta) as { vw?: unknown; viewportWidth?: unknown };
-      const width = Number(parsed.vw ?? parsed.viewportWidth);
+      const parsed = JSON.parse(row.meta) as {
+        w?: unknown;
+        width?: unknown;
+        vw?: unknown;
+        viewportWidth?: unknown;
+      };
+      const width = Number(parsed.w ?? parsed.width ?? parsed.vw ?? parsed.viewportWidth);
       if (Number.isFinite(width) && width > 0) {
         if (width < 768) bucket = "mobile";
         else if (width < 1024) bucket = "tablet";
