@@ -95,8 +95,14 @@ export function initPolishd(options: InitOptions = {}): void {
   };
 
   let retryBatch: { batchId: string; events: PolishdEvent[] } | null = null;
+  let retryInFlight = false;
 
-  const sendBatch = (batchId: string, batch: PolishdEvent[], useBeacon: boolean) => {
+  const sendBatch = (
+    batchId: string,
+    batch: PolishdEvent[],
+    useBeacon: boolean,
+    isRetry: boolean,
+  ) => {
     const payload: PolishdIngestBody = {
       events: batch,
       page: currentPath,
@@ -110,33 +116,45 @@ export function initPolishd(options: InitOptions = {}): void {
     if (useBeacon && navigator.sendBeacon) {
       const ok = navigator.sendBeacon(cfg.apiRoute, new Blob([body], { type: "application/json" }));
       if (!ok) {
-        retryBatch = retryBatch ?? { batchId, events: batch };
+        retryBatch = { batchId, events: batch };
       }
-      return;
+      return ok;
     }
+    if (isRetry) retryInFlight = true;
     fetch(cfg.apiRoute, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body,
       keepalive: true,
     })
-      .then(diagnose)
+      .then((res) => {
+        diagnose(res);
+        if (isRetry) {
+          retryInFlight = false;
+          if (queue.length > 0) flush(false);
+        }
+      })
       .catch(() => {
-        // Network hiccup: preserve the exact failed batch + batch_id separately
-        // from newly queued events so Hub deduplication never drops new events.
-        retryBatch = retryBatch ?? { batchId, events: batch };
+        // Network hiccup: hold the failed batch under its original batch_id
+        // and pause draining new queue items until this retry succeeds (preserving
+        // both deduplication and opening-batch session cookie minting).
+        retryInFlight = false;
+        retryBatch = { batchId, events: batch };
       });
+    return true;
   };
 
   const flush = (useBeacon = false) => {
+    if (retryInFlight && !useBeacon) return;
     if (retryBatch) {
       const pending = retryBatch;
       retryBatch = null;
-      sendBatch(pending.batchId, pending.events, useBeacon);
+      const sent = sendBatch(pending.batchId, pending.events, useBeacon, true);
+      if (!useBeacon || !sent) return;
     }
     if (queue.length === 0) return;
     const batch = queue.splice(0, queue.length);
-    sendBatch(proposeSessionId(), batch, useBeacon);
+    sendBatch(proposeSessionId(), batch, useBeacon, false);
   };
 
   // ---- click + rage + dead -------------------------------------------------
