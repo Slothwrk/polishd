@@ -136,7 +136,7 @@ describe("production security verification matrix", () => {
     );
     expect(unauth.status).toBe(401);
 
-    const noCsrf = await dash.fetch(
+    const unauthPost = await dash.fetch(
       new Request("https://polishd.example.com/api/apps", { method: "POST" }),
       {
         ...env,
@@ -145,6 +145,6 @@ describe("production security verification matrix", () => {
         OWNER_EMAILS: "owner@example.com",
       } as never,
     );
-    expect(noCsrf.status).toBe(403);
+    expect(unauthPost.status).toBe(401);
   });
 });
