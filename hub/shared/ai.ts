@@ -184,8 +184,8 @@ export async function buildRedactedAiPrompt(
   const now = Date.now();
   const since = now - days * 86_400_000;
   if (retentionDays !== undefined && days > retentionDays) {
-    // Refresh today's rollup so fresh same-day activity is included in rollup-backed AI reviews.
-    await rebuildDailyRollups({ DB: db }, new Date(now).toISOString().slice(0, 10), now);
+    // Refresh today's rollup for this app only so fresh same-day activity is included.
+    await rebuildDailyRollups({ DB: db }, new Date(now).toISOString().slice(0, 10), now, appId);
   }
   const [overview, pages] = await Promise.all([
     getOverview(db, { appId, since, retentionDays }),

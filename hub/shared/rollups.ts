@@ -14,9 +14,12 @@ export async function rebuildDailyRollups(
   env: RollupsEnv,
   day?: string,
   now: number = Date.now(),
+  appId?: string,
 ): Promise<{ apps: number; rows: number }> {
   const targetDay = day ?? utcDayString(now);
-  const { results: apps } = await env.DB.prepare(`SELECT id FROM apps`).all<{ id: string }>();
+  const apps = appId
+    ? [{ id: appId }]
+    : (await env.DB.prepare(`SELECT id FROM apps`).all<{ id: string }>()).results;
 
   let totalRows = 0;
   for (const app of apps) {

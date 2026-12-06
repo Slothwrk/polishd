@@ -27,7 +27,8 @@ export async function createAppExport(
   const objectKey = `exports/${appId}/${exportId}.jsonl`;
 
   const encoder = new TextEncoder();
-  const PART_MIN_BYTES = 5 * 1024 * 1024;
+  // R2 requires all non-final multipart upload parts to have identical byte size (>= 5 MiB).
+  const PART_SIZE = 5 * 1024 * 1024;
   let pendingChunks: Uint8Array[] = [];
   let pendingBytes = 0;
   let multipart: R2MultipartUpload | null = null;
@@ -40,22 +41,34 @@ export async function createAppExport(
     pendingBytes += bytes.byteLength;
   };
 
-  const flushPart = async () => {
-    if (!multipart) {
-      multipart = await env.BUCKET.createMultipartUpload(objectKey, {
-        httpMetadata: { contentType: "application/x-ndjson; charset=utf-8" },
-      });
-    }
+  const mergePending = (): Uint8Array => {
     const merged = new Uint8Array(pendingBytes);
     let offset = 0;
     for (const c of pendingChunks) {
       merged.set(c, offset);
       offset += c.byteLength;
     }
-    pendingChunks = [];
-    pendingBytes = 0;
-    const part = await multipart.uploadPart(partNumber++, merged);
-    uploadedParts.push(part);
+    return merged;
+  };
+
+  const flushExactParts = async () => {
+    if (pendingBytes < PART_SIZE) return;
+    if (!multipart) {
+      multipart = await env.BUCKET.createMultipartUpload(objectKey, {
+        httpMetadata: { contentType: "application/x-ndjson; charset=utf-8" },
+      });
+    }
+    const merged = mergePending();
+    let offset = 0;
+    while (merged.byteLength - offset >= PART_SIZE) {
+      const partBytes = merged.subarray(offset, offset + PART_SIZE);
+      const part = await multipart.uploadPart(partNumber++, partBytes);
+      uploadedParts.push(part);
+      offset += PART_SIZE;
+    }
+    const remainder = merged.slice(offset);
+    pendingChunks = remainder.byteLength > 0 ? [remainder] : [];
+    pendingBytes = remainder.byteLength;
   };
 
   pushLine({ recordType: "app", ...app });
@@ -87,8 +100,8 @@ export async function createAppExport(
       }
       eventCount += batch.length;
       lastId = Number(batch[batch.length - 1]!.id);
-      if (pendingBytes >= PART_MIN_BYTES) {
-        await flushPart();
+      if (pendingBytes >= PART_SIZE) {
+        await flushExactParts();
       }
       if (batch.length < PAGE_SIZE) break;
     }
@@ -96,17 +109,12 @@ export async function createAppExport(
     const activeUpload = multipart as R2MultipartUpload | null;
     if (activeUpload) {
       if (pendingBytes > 0) {
-        await flushPart();
+        const part = await activeUpload.uploadPart(partNumber++, mergePending());
+        uploadedParts.push(part);
       }
       await activeUpload.complete(uploadedParts);
     } else {
-      const merged = new Uint8Array(pendingBytes);
-      let offset = 0;
-      for (const c of pendingChunks) {
-        merged.set(c, offset);
-        offset += c.byteLength;
-      }
-      await env.BUCKET.put(objectKey, merged, {
+      await env.BUCKET.put(objectKey, mergePending(), {
         httpMetadata: { contentType: "application/x-ndjson; charset=utf-8" },
       });
     }
