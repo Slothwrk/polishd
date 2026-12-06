@@ -3,8 +3,10 @@ import { hubApi, type HubApp } from "./api-client";
 import { AppSwitcher } from "./components/AppSwitcher";
 import { AppAdminPage } from "./pages/AppAdminPage";
 import { AppAnalyticsPage } from "./pages/AppAnalyticsPage";
+import { AppDesignPage } from "./pages/AppDesignPage";
 import { FleetPage } from "./pages/FleetPage";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { PrivacyPage } from "./pages/PrivacyPage";
 
 export type HubRoute =
   | { kind: "fleet" }
@@ -83,16 +85,15 @@ export function HubAppShell({ initialPath }: { initialPath?: string }) {
           <AppAdminPage appId={route.appId} onRefreshApps={loadApps} onNavigate={navigate} />
         )}
         {route.kind === "privacy" && (
-          <section className="page">
-            <h1>Privacy & Retention — {currentApp?.name ?? route.appId}</h1>
-            <p className="muted">Exports, retention, and deletion controls.</p>
-          </section>
+          <PrivacyPage
+            appId={route.appId}
+            app={currentApp}
+            onNavigate={navigate}
+            onDeleted={loadApps}
+          />
         )}
         {route.kind === "design" && (
-          <section className="page">
-            <h1>Design & AI — {currentApp?.name ?? route.appId}</h1>
-            <p className="muted">Queued snapshot runs, AI design reviews, and GitHub issues.</p>
-          </section>
+          <AppDesignPage appId={route.appId} app={currentApp} onNavigate={navigate} />
         )}
         {route.kind === "not_found" && <NotFoundPage onNavigate={navigate} />}
       </main>

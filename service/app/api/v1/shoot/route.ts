@@ -6,6 +6,7 @@
  * src/capture/protocol.ts for the wire contract.
  */
 import { MAX_REQUEST_BYTES, parseShootRequest } from "../../../../../src/capture/protocol.ts";
+import { verifyShotsServiceAuth } from "../../../../lib/auth.ts";
 import { withBrowser } from "../../../../lib/browser.ts";
 import { loadConfig } from "../../../../lib/config.ts";
 import { CORS_HEADERS, errorResponse, json, readBodyCapped } from "../../../../lib/http.ts";
@@ -35,6 +36,10 @@ export function OPTIONS(): Response {
 
 export async function POST(req: Request): Promise<Response> {
   const started = Date.now();
+
+  if (!verifyShotsServiceAuth(req, process.env.SHOTS_SERVICE_SECRET)) {
+    return json({ ok: false, error: "unauthorized" }, 401);
+  }
 
   const origin = parseOriginHeader(req.headers.get("origin"), { allowLoopback: config.allowLoopback });
   if (!origin.ok) return errorResponse(origin.code, origin.message);
