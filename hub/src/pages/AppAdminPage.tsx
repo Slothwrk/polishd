@@ -49,6 +49,18 @@ export function AppAdminPage({ appId, onRefreshApps, onNavigate }: Props) {
     e.preventDefault();
     setError(null);
     setStatusMsg(null);
+    const trimmedRetention = retentionDays.trim();
+    const trimmedSampleRate = sampleRate.trim();
+    const parsedRetention = trimmedRetention === "" ? Number.NaN : Number(trimmedRetention);
+    const parsedSampleRate = trimmedSampleRate === "" ? Number.NaN : Number(trimmedSampleRate);
+    if (!Number.isInteger(parsedRetention) || parsedRetention < 7 || parsedRetention > 365) {
+      setError("Retention days must be an integer between 7 and 365.");
+      return;
+    }
+    if (!Number.isFinite(parsedSampleRate) || parsedSampleRate < 0 || parsedSampleRate > 1) {
+      setError("Sample rate must be a number between 0 and 1.");
+      return;
+    }
     try {
       const res = await hubApi.updateApp(appId, {
         name: name.trim(),
@@ -56,8 +68,8 @@ export function AppAdminPage({ appId, onRefreshApps, onNavigate }: Props) {
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
-        retentionDays: Number(retentionDays),
-        captureSampleRate: Number(sampleRate),
+        retentionDays: parsedRetention,
+        captureSampleRate: parsedSampleRate,
       });
       setApp(res.app);
       setStatusMsg("Settings saved.");
@@ -141,6 +153,8 @@ export function AppAdminPage({ appId, onRefreshApps, onNavigate }: Props) {
               type="number"
               min={7}
               max={365}
+              step={1}
+              required
               value={retentionDays}
               onChange={(e) => setRetentionDays(e.target.value)}
             />
@@ -151,7 +165,8 @@ export function AppAdminPage({ appId, onRefreshApps, onNavigate }: Props) {
               type="number"
               min={0}
               max={1}
-              step={0.05}
+              step="any"
+              required
               value={sampleRate}
               onChange={(e) => setSampleRate(e.target.value)}
             />
