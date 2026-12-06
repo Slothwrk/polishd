@@ -29,13 +29,19 @@ export async function runRetention(
     `SELECT id, retention_days FROM apps`,
   ).all<{ id: string; retention_days: number }>();
 
-  // Also roll up every historical day that has raw events about to expire so
-  // historical analytics are never lost before raw-event deletion.
+  // Also roll up historical days that have expiring raw events AND do not yet
+  // have a rollup row, so partial multi-run deletions never overwrite an
+  // already-completed historical day's totals.
   for (const app of apps) {
     const cutoff = now - app.retention_days * DAY_MS;
     const { results: expiringDays } = await env.DB.prepare(
-      `SELECT DISTINCT strftime('%Y-%m-%d', ts / 1000, 'unixepoch') AS day
-       FROM events WHERE app_id = ? AND received_at < ?`,
+      `SELECT DISTINCT strftime('%Y-%m-%d', e.ts / 1000, 'unixepoch') AS day
+       FROM events e
+       WHERE e.app_id = ? AND e.received_at < ?
+         AND NOT EXISTS (
+           SELECT 1 FROM daily_page_rollups r
+           WHERE r.app_id = e.app_id AND r.day = strftime('%Y-%m-%d', e.ts / 1000, 'unixepoch')
+         )`,
     )
       .bind(app.id, cutoff)
       .all<{ day: string | null }>();

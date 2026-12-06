@@ -2,6 +2,7 @@ import { getOverview } from "./analytics/overview";
 import { getPageStats } from "./analytics/pages";
 import { buildAuditStatement } from "./audit";
 import { createAppsRepo } from "./repositories/apps";
+import { rebuildDailyRollups } from "./rollups";
 
 export interface AiReviewInput {
   scope?: string;
@@ -180,7 +181,12 @@ export async function buildRedactedAiPrompt(
   const app = await appsRepo.getById(appId);
   const retentionDays = app?.retentionDays;
   const days = scope === "7d" ? 7 : 30;
-  const since = Date.now() - days * 86_400_000;
+  const now = Date.now();
+  const since = now - days * 86_400_000;
+  if (retentionDays !== undefined && days > retentionDays) {
+    // Refresh today's rollup so fresh same-day activity is included in rollup-backed AI reviews.
+    await rebuildDailyRollups({ DB: db }, new Date(now).toISOString().slice(0, 10), now);
+  }
   const [overview, pages] = await Promise.all([
     getOverview(db, { appId, since, retentionDays }),
     getPageStats(db, { appId, since, retentionDays }, 10),

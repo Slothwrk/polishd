@@ -26,7 +26,39 @@ export async function createAppExport(
   const exportId = `exp_${crypto.randomUUID().replace(/-/g, "")}`;
   const objectKey = `exports/${appId}/${exportId}.jsonl`;
 
-  const lines: string[] = [JSON.stringify({ recordType: "app", ...app })];
+  const encoder = new TextEncoder();
+  const PART_MIN_BYTES = 5 * 1024 * 1024;
+  let pendingChunks: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let multipart: R2MultipartUpload | null = null;
+  const uploadedParts: R2UploadedPart[] = [];
+  let partNumber = 1;
+
+  const pushLine = (record: Record<string, unknown>) => {
+    const bytes = encoder.encode(JSON.stringify(record) + "\n");
+    pendingChunks.push(bytes);
+    pendingBytes += bytes.byteLength;
+  };
+
+  const flushPart = async () => {
+    if (!multipart) {
+      multipart = await env.BUCKET.createMultipartUpload(objectKey, {
+        httpMetadata: { contentType: "application/x-ndjson; charset=utf-8" },
+      });
+    }
+    const merged = new Uint8Array(pendingBytes);
+    let offset = 0;
+    for (const c of pendingChunks) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    pendingChunks = [];
+    pendingBytes = 0;
+    const part = await multipart.uploadPart(partNumber++, merged);
+    uploadedParts.push(part);
+  };
+
+  pushLine({ recordType: "app", ...app });
 
   const { results: rollups } = await env.DB.prepare(
     `SELECT day, path, daily_sessions, page_views, rage_clicks, dead_clicks, scroll_depth_sum, scroll_depth_count
@@ -35,31 +67,56 @@ export async function createAppExport(
     .bind(appId)
     .all<Record<string, unknown>>();
   for (const r of rollups) {
-    lines.push(JSON.stringify({ recordType: "daily_page_rollup", ...r }));
+    pushLine({ recordType: "daily_page_rollup", ...r });
   }
 
   let lastId = 0;
   let eventCount = 0;
   const PAGE_SIZE = 5000;
-  while (true) {
-    const { results: batch } = await env.DB.prepare(
-      `SELECT id, batch_id, session_id, type, ts, path, selector, component, text, value, meta, received_at, build
-       FROM events WHERE app_id = ? AND id > ? ORDER BY id ASC LIMIT ?`,
-    )
-      .bind(appId, lastId, PAGE_SIZE)
-      .all<Record<string, unknown>>();
-    if (batch.length === 0) break;
-    for (const e of batch) {
-      lines.push(JSON.stringify({ recordType: "event", ...e }));
+  try {
+    while (true) {
+      const { results: batch } = await env.DB.prepare(
+        `SELECT id, batch_id, session_id, type, ts, path, selector, component, text, value, meta, received_at, build
+         FROM events WHERE app_id = ? AND id > ? ORDER BY id ASC LIMIT ?`,
+      )
+        .bind(appId, lastId, PAGE_SIZE)
+        .all<Record<string, unknown>>();
+      if (batch.length === 0) break;
+      for (const e of batch) {
+        pushLine({ recordType: "event", ...e });
+      }
+      eventCount += batch.length;
+      lastId = Number(batch[batch.length - 1]!.id);
+      if (pendingBytes >= PART_MIN_BYTES) {
+        await flushPart();
+      }
+      if (batch.length < PAGE_SIZE) break;
     }
-    eventCount += batch.length;
-    lastId = Number(batch[batch.length - 1]!.id);
-    if (batch.length < PAGE_SIZE) break;
-  }
 
-  await env.BUCKET.put(objectKey, lines.join("\n") + "\n", {
-    httpMetadata: { contentType: "application/x-ndjson; charset=utf-8" },
-  });
+    const activeUpload = multipart as R2MultipartUpload | null;
+    if (activeUpload) {
+      if (pendingBytes > 0) {
+        await flushPart();
+      }
+      await activeUpload.complete(uploadedParts);
+    } else {
+      const merged = new Uint8Array(pendingBytes);
+      let offset = 0;
+      for (const c of pendingChunks) {
+        merged.set(c, offset);
+        offset += c.byteLength;
+      }
+      await env.BUCKET.put(objectKey, merged, {
+        httpMetadata: { contentType: "application/x-ndjson; charset=utf-8" },
+      });
+    }
+  } catch (err) {
+    const activeUpload = multipart as R2MultipartUpload | null;
+    if (activeUpload) {
+      await activeUpload.abort().catch(() => {});
+    }
+    throw err;
+  }
 
   await env.DB.batch([
     env.DB.prepare(

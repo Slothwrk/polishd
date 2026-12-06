@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import { verifyShotsServiceAuth } from "./auth.ts";
 
 describe("verifyShotsServiceAuth", () => {
   it("allows requests when SHOTS_SERVICE_SECRET is not configured", () => {
     const req = new Request("https://shots.example.com/api/v1/shoot", { method: "POST" });
-    expect(verifyShotsServiceAuth(req, undefined)).toBe(true);
-    expect(verifyShotsServiceAuth(req, "")).toBe(true);
+    assert.equal(verifyShotsServiceAuth(req, undefined), true);
+    assert.equal(verifyShotsServiceAuth(req, ""), true);
   });
 
   it("rejects missing or wrong Bearer token when SHOTS_SERVICE_SECRET is set", () => {
@@ -14,8 +15,8 @@ describe("verifyShotsServiceAuth", () => {
       method: "POST",
       headers: { authorization: "Bearer wrong-secret" },
     });
-    expect(verifyShotsServiceAuth(noAuth, "expected-secret")).toBe(false);
-    expect(verifyShotsServiceAuth(wrong, "expected-secret")).toBe(false);
+    assert.equal(verifyShotsServiceAuth(noAuth, "expected-secret"), false);
+    assert.equal(verifyShotsServiceAuth(wrong, "expected-secret"), false);
   });
 
   it("accepts matching Bearer token", () => {
@@ -23,6 +24,6 @@ describe("verifyShotsServiceAuth", () => {
       method: "POST",
       headers: { authorization: "Bearer expected-secret" },
     });
-    expect(verifyShotsServiceAuth(ok, "expected-secret")).toBe(true);
+    assert.equal(verifyShotsServiceAuth(ok, "expected-secret"), true);
   });
 });
