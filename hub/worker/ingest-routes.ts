@@ -59,15 +59,17 @@ async function authenticateIngestRequest(c: IngestContext, now: number): Promise
   const match = BEARER_RE.exec(authHeader);
   if (!match) {
     const failAllowed = await checkRateLimit(env.AUTH_FAIL_LIMITER, `auth:${ipHash}`);
-    await recordSecurityEvent(
-      env.DB,
-      "ingest_auth_missing_or_malformed",
-      ipHash,
-      null,
-      null,
-      "missing_or_malformed_bearer",
-      now,
-    );
+    if (failAllowed) {
+      await recordSecurityEvent(
+        env.DB,
+        "ingest_auth_missing_or_malformed",
+        ipHash,
+        null,
+        null,
+        "missing_or_malformed_bearer",
+        now,
+      );
+    }
     return {
       ok: false,
       response: c.json(
@@ -82,15 +84,17 @@ async function authenticateIngestRequest(c: IngestContext, now: number): Promise
   const keyRow = await keysRepo.findActiveByHash(keyHash);
   if (!keyRow) {
     const failAllowed = await checkRateLimit(env.AUTH_FAIL_LIMITER, `auth:${ipHash}`);
-    await recordSecurityEvent(
-      env.DB,
-      "ingest_auth_invalid_key",
-      ipHash,
-      null,
-      match[1]!.slice(0, 12),
-      "unknown_or_revoked_key",
-      now,
-    );
+    if (failAllowed) {
+      await recordSecurityEvent(
+        env.DB,
+        "ingest_auth_invalid_key",
+        ipHash,
+        null,
+        match[1]!.slice(0, 12),
+        "unknown_or_revoked_key",
+        now,
+      );
+    }
     return {
       ok: false,
       response: c.json(
