@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { fileGithubIssue } from "../shared/github";
 import { createAppsRepo } from "../shared/repositories/apps";
 

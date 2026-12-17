@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getAiRun, runAiReview, type AiReviewQueueMessage } from "../shared/ai";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { createAppsRepo } from "../shared/repositories/apps";
 import { processHubJobMessage } from "../worker/jobs-consumer";
 

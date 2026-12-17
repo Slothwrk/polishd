@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
 import { clearJwksCacheForTests } from "../shared/access-jwt";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { hashIngestKey } from "../shared/keys";
 import { createKeysRepo } from "../shared/repositories/keys";
 import { createDashboardApp } from "../worker/dashboard";

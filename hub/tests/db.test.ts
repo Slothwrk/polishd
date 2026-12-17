@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { hashIngestKey } from "../shared/keys";
 import { createAppsRepo } from "../shared/repositories/apps";
 import { createEventsRepo } from "../shared/repositories/events";

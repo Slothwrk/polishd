@@ -19,7 +19,7 @@
     {
       "binding": "DB",
       "database_name": "polishd-hub-staging",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "91100a73-9fe0-4667-be70-3517d819d2d9",
       "migrations_dir": "migrations"
     }
   ],

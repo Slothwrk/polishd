@@ -18,7 +18,7 @@ import { getPageStats } from "../shared/analytics/pages";
 import pagesSrc from "../shared/analytics/pages.ts?raw";
 import { getMetricTrends } from "../shared/analytics/trends";
 import trendsSrc from "../shared/analytics/trends.ts?raw";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { createAppsRepo } from "../shared/repositories/apps";
 import { createEventsRepo } from "../shared/repositories/events";
 
