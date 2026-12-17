@@ -19,6 +19,9 @@ export function AppAnalyticsPage({ appId, app, onNavigate }: Props) {
   const [range, setRange] = useState<(typeof RANGES)[number]>("30d");
   const [overview, setOverview] = useState<OverviewStats | null>(null);
   const [pages, setPages] = useState<PageStat[]>([]);
+  const [trends, setTrends] = useState<
+    Array<{ day: string; sessions: number; pageViews: number; rageClicks: number; deadClicks: number }>
+  >([]);
   const [health, setHealth] = useState<CaptureHealth | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -28,12 +31,14 @@ export function AppAnalyticsPage({ appId, app, onNavigate }: Props) {
     Promise.all([
       hubApi.getOverview(appId, range),
       hubApi.getPages(appId, range),
+      hubApi.getTrends(appId, range),
       hubApi.getHealth(appId),
     ])
-      .then(([ov, pg, hl]) => {
+      .then(([ov, pg, tr, hl]) => {
         if (!active) return;
         setOverview(ov.overview);
         setPages(pg.pages);
+        setTrends(tr.points ?? []);
         setHealth(hl.health);
       })
       .catch((err) => {
@@ -141,6 +146,36 @@ export function AppAnalyticsPage({ appId, app, onNavigate }: Props) {
                   <td>{p.sessions}</td>
                   <td>{p.rageClicks}</td>
                   <td>{p.deadClicks}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>Daily Trends</h2>
+        {trends.length === 0 ? (
+          <p className="muted">No trend data recorded in this range.</p>
+        ) : (
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Day</th>
+                <th>Views</th>
+                <th>{overview?.sessionsMode === "daily_sum" ? "Daily Sessions" : "Sessions"}</th>
+                <th>Rage</th>
+                <th>Dead</th>
+              </tr>
+            </thead>
+            <tbody>
+              {trends.map((pt) => (
+                <tr key={pt.day}>
+                  <td><code>{pt.day}</code></td>
+                  <td>{pt.pageViews}</td>
+                  <td>{pt.sessions}</td>
+                  <td>{pt.rageClicks}</td>
+                  <td>{pt.deadClicks}</td>
                 </tr>
               ))}
             </tbody>

@@ -3,11 +3,12 @@ import { hubApi, type HubApp } from "../api-client";
 
 interface Props {
   apps: HubApp[];
+  loadError?: { status?: number; message: string } | null;
   onRefresh: () => void;
   onNavigate: (path: string) => void;
 }
 
-export function FleetPage({ apps, onRefresh, onNavigate }: Props) {
+export function FleetPage({ apps, loadError, onRefresh, onNavigate }: Props) {
   const [slug, setSlug] = useState("");
   const [name, setName] = useState("");
   const [origin, setOrigin] = useState("");
@@ -48,36 +49,44 @@ export function FleetPage({ apps, onRefresh, onNavigate }: Props) {
       <h1>Fleet</h1>
       <p className="muted">All registered applications sending first-party analytics to this hub.</p>
 
-      <div className="card-grid">
-        {apps.length === 0 ? (
-          <div className="card muted">No apps registered yet. Create one below.</div>
-        ) : (
-          apps.map((a) => (
-            <div className="card" key={a.id}>
-              <div className="card-head">
-                <strong>{a.name}</strong>
-                <span className={a.enabled ? "badge ok" : "badge off"}>
-                  {a.enabled ? "Active" : "Disabled"}
-                </span>
+      {loadError && (
+        <div className="error-banner" role="alert" data-testid="fleet-auth-error">
+          {loadError.message}
+        </div>
+      )}
+
+      {!loadError && (
+        <div className="card-grid">
+          {apps.length === 0 ? (
+            <div className="card muted">No apps registered yet. Create one below.</div>
+          ) : (
+            apps.map((a) => (
+              <div className="card" key={a.id}>
+                <div className="card-head">
+                  <strong>{a.name}</strong>
+                  <span className={a.enabled ? "badge ok" : "badge off"}>
+                    {a.enabled ? "Active" : "Disabled"}
+                  </span>
+                </div>
+                <div className="muted small">
+                  {a.slug} · {a.origins.join(", ")}
+                </div>
+                <div className="muted small">
+                  Retention: {a.retentionDays}d · Sample: {Math.round(a.captureSampleRate * 100)}%
+                </div>
+                <div className="row-actions">
+                  <button type="button" onClick={() => onNavigate(`/apps/${a.id}`)}>
+                    Analytics
+                  </button>
+                  <button type="button" onClick={() => onNavigate(`/apps/${a.id}/admin`)}>
+                    Admin & Keys
+                  </button>
+                </div>
               </div>
-              <div className="muted small">
-                {a.slug} · {a.origins.join(", ")}
-              </div>
-              <div className="muted small">
-                Retention: {a.retentionDays}d · Sample: {Math.round(a.captureSampleRate * 100)}%
-              </div>
-              <div className="row-actions">
-                <button type="button" onClick={() => onNavigate(`/apps/${a.id}`)}>
-                  Analytics
-                </button>
-                <button type="button" onClick={() => onNavigate(`/apps/${a.id}/admin`)}>
-                  Admin & Keys
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+            ))
+          )}
+        </div>
+      )}
 
       <form className="card form-card" onSubmit={handleSubmit}>
         <h2>Register app</h2>
