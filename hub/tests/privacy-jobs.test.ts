@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { backupControlPlane } from "../shared/backup";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { deleteAppData } from "../shared/deletion";
 import { createAppExport } from "../shared/export";
 import { createAppsRepo } from "../shared/repositories/apps";

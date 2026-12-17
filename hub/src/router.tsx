@@ -34,13 +34,24 @@ export function HubAppShell({ initialPath }: { initialPath?: string }) {
     () => initialPath ?? (typeof window !== "undefined" ? window.location.pathname : "/"),
   );
   const [apps, setApps] = useState<HubApp[]>([]);
+  const [appsError, setAppsError] = useState<{ status?: number; message: string } | null>(null);
 
   const loadApps = useCallback(() => {
     hubApi
       .listApps()
-      .then((res) => setApps(res.apps))
-      .catch(() => {
-        // Individual pages surface API errors directly.
+      .then((res) => {
+        setApps(res.apps);
+        setAppsError(null);
+      })
+      .catch((err) => {
+        const status = typeof err?.status === "number" ? err.status : undefined;
+        const message =
+          status === 401 || status === 403
+            ? "Authentication required — sign in through Cloudflare Access to access Polishd Hub."
+            : err instanceof Error
+              ? err.message
+              : "Failed to load apps";
+        setAppsError({ status, message });
       });
   }, []);
 
@@ -76,7 +87,12 @@ export function HubAppShell({ initialPath }: { initialPath?: string }) {
       </header>
       <main className="main">
         {route.kind === "fleet" && (
-          <FleetPage apps={apps} onRefresh={loadApps} onNavigate={navigate} />
+          <FleetPage
+            apps={apps}
+            loadError={appsError}
+            onRefresh={loadApps}
+            onNavigate={navigate}
+          />
         )}
         {route.kind === "analytics" && (
           <AppAnalyticsPage appId={route.appId} app={currentApp} onNavigate={navigate} />

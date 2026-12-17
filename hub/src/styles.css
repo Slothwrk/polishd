@@ -23,9 +23,16 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 14px 24px;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+
+.topbar select {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .brand {

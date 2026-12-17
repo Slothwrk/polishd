@@ -129,6 +129,21 @@ export const hubApi = {
     apiRequest<{ ok: true; sessionsMode: "exact" | "daily_sum"; pages: PageStat[] }>(
       `/api/apps/${appId}/analytics/pages?range=${encodeURIComponent(range)}`,
     ),
+  getTrends: (appId: string, range = "30d") =>
+    apiRequest<{
+      ok: true;
+      trends: {
+        sessionsMode: "exact" | "daily_sum";
+        buckets: Array<{
+          day: string;
+          sessions: number;
+          pageViews: number;
+          rageClicks: number;
+          deadClicks: number;
+          totalEvents: number;
+        }>;
+      };
+    }>(`/api/apps/${appId}/analytics/trends?range=${encodeURIComponent(range)}`),
   getHealth: (appId: string) =>
     apiRequest<{ ok: true; health: CaptureHealth }>(`/api/apps/${appId}/analytics/health`),
   createExport: (appId: string) =>

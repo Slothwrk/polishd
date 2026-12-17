@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { getOverview } from "../shared/analytics/overview";
-import { applyInitialSchema } from "../shared/db";
+import { applyInitialSchema } from "./schema";
 import { createAppsRepo } from "../shared/repositories/apps";
 import { createKeysRepo } from "../shared/repositories/keys";
 import { createDashboardApp } from "../worker/dashboard";
