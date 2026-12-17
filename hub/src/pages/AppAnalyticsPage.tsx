@@ -38,7 +38,7 @@ export function AppAnalyticsPage({ appId, app, onNavigate }: Props) {
         if (!active) return;
         setOverview(ov.overview);
         setPages(pg.pages);
-        setTrends(tr.points ?? []);
+        setTrends(tr.trends?.buckets ?? []);
         setHealth(hl.health);
       })
       .catch((err) => {
